@@ -204,21 +204,37 @@ function renderSongSheet(date){
 }
 
 function ninePositions(n){
-  // 숫자 9: 위쪽 고리 + 아래로 내려오는 꼬리
-  const pts=[];
+  // 숫자 9: 위쪽 고리 + 아래로 내려오는 꼬리.
+  // 점 지름 상한(nineDotDiameter)이 이 위치들의 최소 간격으로 정해지므로
+  // 배열했을 때 사진점이 서로 겹치지 않는다.
+  if(n<=1)return [{x:50,y:46}];
+  if(n===2)return [{x:36,y:34},{x:64,y:62}];
+  const ringParams={3:[42,26,22],4:[42,28,24],5:[40,29,25],6:[38,30,25]}[Math.min(n,6)];
   const ring=Math.min(n,6);
-  for(let i=0;i<ring;i++){const a=-Math.PI/2+i*(Math.PI*2/Math.max(ring,1));pts.push({x:50+27*Math.cos(a),y:34+24*Math.sin(a)})}
-  const tail=n-ring;
-  for(let i=0;i<tail;i++)pts.push({x:72-i*13,y:58+i*15});
-  return pts;
+  const [cy,rx,ry]=n>6?[32,30,21]:ringParams;
+  const pts=[];
+  for(let i=0;i<ring;i++){const a=-Math.PI/2+i*(Math.PI*2/ring);pts.push({x:50+rx*Math.cos(a),y:cy+ry*Math.sin(a)})}
+  const tails={7:[{x:72,y:72}],8:[{x:74,y:64},{x:56,y:80}],9:[{x:75,y:65},{x:57,y:79},{x:38,y:88}]};
+  return pts.concat(tails[n]||[]);
 }
-function dotSize(m){return 74+(m.size||50)*1.15}
+function nineDotDiameter(m,n){
+  // 캔버스 짧은 변 기준 % 지름. 위치 간 최소 거리와 가장자리 여유를
+  // 넘지 않게 상한을 잡아, 중요도(size)가 커도 겹치지 않게 한다.
+  const pts=ninePositions(n);
+  let cap=56;
+  pts.forEach((p,i)=>{
+    cap=Math.min(cap,2*Math.min(p.x,100-p.x,p.y,100-p.y));
+    for(let j=i+1;j<pts.length;j++)cap=Math.min(cap,Math.hypot(p.x-pts[j].x,p.y-pts[j].y));
+  });
+  const t=Math.min(1,Math.max(0,(m.size??50)/100));
+  return +(cap*0.96*(0.65+0.35*t)).toFixed(2);
+}
 function canvasHtml(moments,canEdit){
   if(!moments.length)return `<div class="canvas"><div class="empty"><div><b>오늘의 첫 순간을 남겨보세요</b>하루에 아홉 개까지. 고르는 것부터가 일기예요.</div></div></div>`;
   const pos=ninePositions(moments.length);
-  return `<div class="canvas" id="canvas">${moments.map((m,i)=>{
-    const p=m.pos||pos[i], size=dotSize(m);
-    return `<button class="dot" data-dot="${m.id}" style="left:${p.x}%;top:${p.y}%;width:${size}px;height:${size}px;background:${m.color}" aria-label="${esc(m.memo||m.time)}">${momentMedia(m)}</button>`;
+  return `<div class="canvas" id="canvas" style="container-type:size">${moments.map((m,i)=>{
+    const p=m.pos||pos[i], d=nineDotDiameter(m,moments.length);
+    return `<button class="dot" data-dot="${m.id}" style="left:${p.x}%;top:${p.y}%;width:min(${d}cqw,${d}cqh);aspect-ratio:1;height:auto;background:${m.color}" aria-label="${esc(m.memo||m.time)}">${momentMedia(m)}</button>`;
   }).join('')}</div>`;
 }
 function timelineHtml(moments,canEdit){
