@@ -440,7 +440,7 @@ function renderNine(moments,date){
     const m=moments[i];
     wrap.innerHTML=`<div class="progress">${moments.map((_,j)=>`<i class="${j<=i?'on':''}"></i>`).join('')}</div>
       <div class="sub" style="color:#aaa">${date} · ${pad(i+1)} / ${pad(moments.length)}</div>
-      <div class="nineDot" style="background:${m.color};margin:24px 0">${momentMedia(m,'autoplay muted playsinline')}</div>
+      <div class="nineMedia">${momentMedia(m,'autoplay muted playsinline')||`<div class="nineNoMedia" style="background:${m.color}"></div>`}</div>
       <h2>${esc(m.memo||'')}</h2><div class="sub" style="color:#aaa">${esc(m.time)}</div>
       <div class="actions" style="width:min(420px,100%)"><button class="cancel" id="ninePrev" style="color:#fff">이전</button>
       <button class="cancel" id="ninePause" style="color:#fff">${paused?'재생':'일시정지'}</button>
