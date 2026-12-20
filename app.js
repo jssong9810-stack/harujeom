@@ -6,7 +6,7 @@ let state=blankState(), identity=localStorage.getItem('harujeom-identity')||'me'
 let view='today', owner='me', mode='float', cursor=parseDate(todayStr()), monthCursor=new Date(cursor.getFullYear(),cursor.getMonth(),1);
 let playing=false, saveTimer=null, pendingMedia=null, editing=null, nineTimer=null;
 
-function blankState(){return {passwordHash:'',names:{me:'준석',partner:'여자친구'},settings:{musicApp:'youtube-music'},days:{}}}
+function blankState(){return {passwordHash:'',names:{me:'준석',partner:'서연'},settings:{musicApp:'youtube-music'},days:{}}}
 function blankDay(){return {song:{title:'',artist:'',link:''},title:'',answer:'',hidden:false,moments:[]}}
 function pad(n){return String(n).padStart(2,'0')}
 function fmt(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
@@ -48,7 +48,7 @@ function normalize(s){
       days[date][who]={...blankDay(),...day,song:{...blankDay().song,...(day.song||{})},moments:(day.moments||[]).map(normalizeMoment)};
     }
   }
-  return {...b,...s,names:{...b.names,...(s.names||{})},settings:{...b.settings,...(s.settings||{})},days};
+  return {...b,...s,names:{me:'준석',partner:'서연'},settings:{...b.settings,...(s.settings||{})},days};
 }
 function momentMedia(m,videoAttrs='muted playsinline'){
   if(!m.media)return '';
@@ -97,7 +97,7 @@ function renderLock(){
     const pw=$('#pw').value;
     if(pw.length<8)return toast('비밀번호는 8자 이상으로 정해주세요');
     const h=await hash(pw);
-    if(setup){state.names.me=$('#nameMe').value.trim()||'준석';state.names.partner=$('#namePartner').value.trim()||'여자친구';state.passwordHash=h;save()}
+    if(setup){state.names.me=$('#nameMe').value.trim()||'준석';state.names.partner=$('#namePartner').value.trim()||'서연';state.passwordHash=h;save()}
     else if(h!==state.passwordHash)return toast('비밀번호가 맞지 않아요');
     unlocked=true;owner=identity;render();
   };
