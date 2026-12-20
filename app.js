@@ -31,7 +31,31 @@ async function loadState(){
   }
   try{state=normalize(JSON.parse(localStorage.getItem('harujeom-state')||'{}'))}catch{state=blankState()}
 }
-function normalize(s){const b=blankState();return {...b,...s,names:{...b.names,...(s.names||{})},settings:{...b.settings,...(s.settings||{})},days:s.days||{}}}
+function normalizeMoment(m){
+  m=m||{};
+  const media=m.media||m.photo||m.video||'';
+  let mediaType=m.mediaType||(m.photo?'photo':m.video?'video':'');
+  if(!media)mediaType='';
+  if(mediaType!=='photo'&&mediaType!=='video')mediaType='';
+  const pos=m.pos||(m.posX!=null&&m.posY!=null?{x:m.posX,y:m.posY}:null);
+  return {id:m.id||uid(),time:m.time||'12:00',color:m.color||COLORS[1],size:m.size??50,memo:m.memo??m.caption??'',media,mediaType,pos};
+}
+function normalize(s){
+  const b=blankState(),days={};
+  for(const[date,byWho]of Object.entries(s.days||{})){
+    days[date]={};
+    for(const[who,day]of Object.entries(byWho||{})){
+      days[date][who]={...blankDay(),...day,song:{...blankDay().song,...(day.song||{})},moments:(day.moments||[]).map(normalizeMoment)};
+    }
+  }
+  return {...b,...s,names:{...b.names,...(s.names||{})},settings:{...b.settings,...(s.settings||{})},days};
+}
+function momentMedia(m,videoAttrs='muted playsinline'){
+  if(!m.media)return '';
+  if(m.mediaType==='photo')return `<img src="${m.media}" alt="">`;
+  if(m.mediaType==='video')return `<video src="${m.media}" ${videoAttrs}></video>`;
+  return '';
+}
 function save(){
   localStorage.setItem('harujeom-state',JSON.stringify(state));
   if(!backendOn())return;
@@ -194,12 +218,12 @@ function canvasHtml(moments,canEdit){
   const pos=ninePositions(moments.length);
   return `<div class="canvas" id="canvas">${moments.map((m,i)=>{
     const p=m.pos||pos[i], size=dotSize(m);
-    return `<button class="dot" data-dot="${m.id}" style="left:${p.x}%;top:${p.y}%;width:${size}px;height:${size}px;background:${m.color}" aria-label="${esc(m.caption||m.time)}">${m.photo?`<img src="${m.photo}" alt="">`:m.video?`<video src="${m.video}" muted playsinline></video>`:''}</button>`;
+    return `<button class="dot" data-dot="${m.id}" style="left:${p.x}%;top:${p.y}%;width:${size}px;height:${size}px;background:${m.color}" aria-label="${esc(m.memo||m.time)}">${momentMedia(m)}</button>`;
   }).join('')}</div>`;
 }
 function timelineHtml(moments,canEdit){
   if(!moments.length)return `<div class="lockedBox"><b>아직 오늘의 점이 없어요</b>사진 한 장, 색 점 하나면 충분해요.</div>`;
-  return `<div class="timeline">${moments.map(m=>`<button class="momentRow" data-dot="${m.id}" style="width:100%;text-align:left"><time>${esc(m.time)}</time><span class="thumb" style="background:${m.color}">${m.photo?`<img src="${m.photo}" alt="">`:m.video?`<video src="${m.video}" muted playsinline></video>`:''}</span><span>${esc(m.caption||'')}</span></button>`).join('')}</div>`;
+  return `<div class="timeline">${moments.map(m=>`<button class="momentRow" data-dot="${m.id}" style="width:100%;text-align:left"><time>${esc(m.time)}</time><span class="thumb" style="background:${m.color}">${momentMedia(m)}</span><span>${esc(m.memo||'')}</span></button>`).join('')}</div>`;
 }
 function bindDots(moments,canEdit,date){
   app.querySelectorAll('[data-dot]').forEach(el=>{
@@ -233,9 +257,9 @@ function arrangeNine(date){
   save();
 }
 function renderMomentSheet(m,canEdit,date){
-  sheet(`<h2>${esc(m.time)}의 순간</h2><p>${esc(m.caption||'한 줄이 없어요')}</p>
-    ${m.photo?`<img src="${m.photo}" style="width:100%;border-radius:20px" alt="">`:''}
-    ${m.video?`<video src="${m.video}" controls playsinline style="width:100%;border-radius:20px"></video>`:''}
+  sheet(`<h2>${esc(m.time)}의 순간</h2><p>${esc(m.memo||'한 줄이 없어요')}</p>
+    ${m.media&&m.mediaType==='photo'?`<img src="${m.media}" style="width:100%;border-radius:20px" alt="">`:''}
+    ${m.media&&m.mediaType==='video'?`<video src="${m.media}" controls playsinline style="width:100%;border-radius:20px"></video>`:''}
     <div class="actions"><button class="cancel" data-close>닫기</button>
     ${canEdit?'<button class="cancel danger" id="delMoment">지우기</button><button class="save" id="editMoment">수정</button>':''}</div>`);
   if(!canEdit)return;
@@ -267,7 +291,7 @@ function renderAddSheet(date){
 }
 function newMoment(date){
   const now=new Date();
-  return {id:uid(),time:date===todayStr()?pad(now.getHours())+':'+pad(now.getMinutes()):'12:00',color:COLORS[1],size:50,caption:'',photo:'',video:'',pos:null};
+  return {id:uid(),time:date===todayStr()?pad(now.getHours())+':'+pad(now.getMinutes()):'12:00',color:COLORS[1],size:50,memo:'',media:'',mediaType:'',pos:null};
 }
 function pickFile(sel,date,kind){
   const input=$(sel);input.value='';
@@ -279,9 +303,9 @@ function pickFile(sel,date,kind){
       if(kind==='photo'){
         const exif=await readExifDate(file);
         if(exif){m.time=pad(exif.getHours())+':'+pad(exif.getMinutes());m._exifDate=fmt(exif);m._exif=true}
-        m.photo=await resizeImage(file);
+        m.media=await resizeImage(file);m.mediaType='photo';
       }else{
-        m.video=await fileToDataUrl(file);
+        m.media=await fileToDataUrl(file);m.mediaType='video';
         if(file.size>8*1024*1024)toast('영상이 커서 공유 저장이 느릴 수 있어요');
       }
       renderEditor(m._exifDate&&m._exifDate!==date?m._exifDate:date,m);
@@ -343,16 +367,16 @@ function renderEditor(date,m){
   wrap.innerHTML=`<div class="editorInner">
     <div class="row"><button id="edClose">닫기</button><span class="sub" style="color:#999">순간 · <input id="edTime" type="time" value="${esc(m.time)}" style="background:#1c1c1c;color:#fff;border:1px solid #2b50ff;border-radius:999px;padding:7px 12px"></span></div>
     ${m._exif?'<p style="text-align:center;color:#999">사진 찍은 시간으로 맞췄어요</p>':''}
-    <div class="bigDot" id="bigDot" style="background:${m.color};width:${150+(m.size||50)*1.6}px;height:${150+(m.size||50)*1.6}px">${m.photo?`<img src="${m.photo}" alt="">`:m.video?`<video src="${m.video}" controls playsinline></video>`:''}</div>
+    <div class="bigDot" id="bigDot" style="background:${m.color};width:${150+(m.size||50)*1.6}px;height:${150+(m.size||50)*1.6}px">${momentMedia(m,'controls playsinline')}</div>
     <div class="row" style="justify-content:center;gap:8px">
       <button class="secondary" id="edPhoto" style="background:#1c1c1c;color:#fff;border:0;padding:10px 16px">사진 바꾸기</button>
       <button class="secondary" id="edVideo" style="background:#1c1c1c;color:#fff;border:0;padding:10px 16px">영상 바꾸기</button>
-      ${(m.photo||m.video)?'<button class="secondary" id="edRemoveMedia" style="background:#1c1c1c;color:#fff;border:0;padding:10px 16px">빼기</button>':''}
+      ${m.media?'<button class="secondary" id="edRemoveMedia" style="background:#1c1c1c;color:#fff;border:0;padding:10px 16px">빼기</button>':''}
     </div>
     <h3 style="text-align:center">얼마나 큰 순간이었나요?</h3>
     <input id="edSize" type="range" min="0" max="100" value="${m.size||50}">
     <div class="colors">${COLORS.map(c=>`<button class="color ${c===m.color?'on':''}" data-color="${c}" style="background:${c}" aria-label="색상"></button>`).join('')}</div>
-    <input id="edCaption" class="caption" placeholder="어떤 순간이었나요? 한 줄로" value="${esc(m.caption)}">
+    <input id="edMemo" class="caption" placeholder="어떤 순간이었나요? 한 줄로" value="${esc(m.memo||'')}">
     <div class="actions"><button class="cancel" id="edCancel" style="color:#fff">취소</button><button class="save" id="edSave" style="background:#fff;color:#121212">남기기</button></div>
   </div>`;
   document.body.appendChild(wrap);
@@ -362,11 +386,12 @@ function renderEditor(date,m){
   wrap.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{editing.m.color=b.dataset.color;$('#bigDot').style.background=b.dataset.color;wrap.querySelectorAll('.color').forEach(x=>x.classList.toggle('on',x===b))});
   $('#edPhoto').onclick=()=>replaceMedia('#photoInput','photo');
   $('#edVideo').onclick=()=>replaceMedia('#videoInput','video');
-  const rm=$('#edRemoveMedia');if(rm)rm.onclick=()=>{editing.m.photo='';editing.m.video='';close();renderEditor(date,editing.m)};
+  const rm=$('#edRemoveMedia');if(rm)rm.onclick=()=>{editing.m.media='';editing.m.mediaType='';close();renderEditor(date,editing.m)};
   $('#edSave').onclick=()=>{
     editing.m.time=$('#edTime').value||editing.m.time;
-    editing.m.caption=$('#edCaption').value.trim();
+    editing.m.memo=$('#edMemo').value.trim();
     delete editing.m._exif;delete editing.m._exifDate;delete editing.m._drag;
+    editing.m=normalizeMoment(editing.m);
     const day=dayData(date,identity);
     const idx=day.moments.findIndex(x=>x.id===editing.m.id);
     if(idx>=0)day.moments[idx]=editing.m;
@@ -383,8 +408,8 @@ function renderEditor(date,m){
       if(kind==='photo'){
         const exif=await readExifDate(file);
         if(exif){editing.m.time=pad(exif.getHours())+':'+pad(exif.getMinutes());editing.m._exif=true}
-        editing.m.photo=await resizeImage(file);editing.m.video='';
-      }else{editing.m.video=await fileToDataUrl(file);editing.m.photo=''}
+        editing.m.media=await resizeImage(file);editing.m.mediaType='photo';
+      }else{editing.m.media=await fileToDataUrl(file);editing.m.mediaType='video'}
       close();renderEditor(date,editing.m);
     };
     input.click();
@@ -399,8 +424,8 @@ function renderNine(moments,date){
     const m=moments[i];
     wrap.innerHTML=`<div class="progress">${moments.map((_,j)=>`<i class="${j<=i?'on':''}"></i>`).join('')}</div>
       <div class="sub" style="color:#aaa">${date} · ${pad(i+1)} / ${pad(moments.length)}</div>
-      <div class="nineDot" style="background:${m.color};margin:24px 0">${m.photo?`<img src="${m.photo}" alt="">`:m.video?`<video src="${m.video}" autoplay muted playsinline></video>`:''}</div>
-      <h2>${esc(m.caption||'')}</h2><div class="sub" style="color:#aaa">${esc(m.time)}</div>
+      <div class="nineDot" style="background:${m.color};margin:24px 0">${momentMedia(m,'autoplay muted playsinline')}</div>
+      <h2>${esc(m.memo||'')}</h2><div class="sub" style="color:#aaa">${esc(m.time)}</div>
       <div class="actions" style="width:min(420px,100%)"><button class="cancel" id="ninePrev" style="color:#fff">이전</button>
       <button class="cancel" id="ninePause" style="color:#fff">${paused?'재생':'일시정지'}</button>
       <button class="cancel" id="nineNext" style="color:#fff">다음</button></div>
